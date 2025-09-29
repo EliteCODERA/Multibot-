@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>🤖 Multibot Machine Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Google Fonts + Icons -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<!-- Particles.js -->
+<script src="https://cdn.jsdelivr.net/npm/particles.js"></script>
+
+<style>
+html,body{margin:0;padding:0;height:100%;font-family:'Poppins',sans-serif;overflow-x:hidden;}
+body{background: linear-gradient(-45deg,#1e1f26,#2c3e50,#34495e,#1e1f26);background-size:400% 400%;animation: gradientBG 15s ease infinite;color:white;}
+@keyframes gradientBG{0%{background-position:0% 50%;}50%{background-position:100% 50%;}100%{background-position:0% 50%;}}
+
+#particles-js{position:fixed;width:100%;height:100%;z-index:-2;}
+.background-rover{position:fixed;bottom:0;right:0;opacity:0.08;width:300px;z-index:-1;}
+
+header{padding:20px;text-align:center;font-size:2rem;font-weight:600;background: rgba(0,0,0,0.5);box-shadow:0 4px 15px rgba(0,0,0,0.5);}
+
+.container{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:25px;padding:30px;max-width:1200px;margin:auto;}
+
+.card{background: rgba(255,255,255,0.05); padding:25px; border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,0.4); transition:transform 0.3s,box-shadow 0.3s; position:relative;}
+.card:hover{transform:translateY(-10px); box-shadow:0 12px 30px rgba(0,0,0,0.6);}
+.card h2{text-align:center; font-size:1.4rem; margin:10px 0;}
+.icon{ font-size:3rem; margin-bottom:10px; color:#00d9ff; animation:pulse 2s infinite;}
+@keyframes pulse{0%{transform:scale(1);}50%{transform:scale(1.1);}100%{transform:scale(1);}}
+.status{ font-size:1.2rem;font-weight:600; margin-top:10px; text-align:center;}
+.ok{color:#2ecc71;} .warn{color:#e74c3c; animation: blink 1.5s infinite;}
+@keyframes blink{50%{opacity:0.3;}}
+canvas{ margin-top:10px; border-radius:12px; background: rgba(0,0,0,0.3);}
+
+/* ==== 3D Gauges ==== */
+.gauge-container{position:relative;width:100%;height:180px;margin:auto;}
+.gauge-svg{width:100%;height:100%;}
+.needle{stroke:red;stroke-width:3;transform-origin:50% 90%; transition: transform 0.3s;}
+</style>
+</head>
+<body>
+
+<div id="particles-js"></div>
+<img src="https://i.imgur.com/3X9EJ1I.png" class="background-rover" alt="rover image">
+
+<header>🤖 Multibot Machine Control</header>
+
+<div class="container">
+
+  <div class="card">
+    <i class="fas fa-ruler icon"></i>
+    <h2>Ultrasonic Distance</h2>
+    <p id="distance">Loading...</p>
+    <canvas id="chartDistance" height="100"></canvas>
+  </div>
+
+  <div class="card">
+    <i class="fas fa-tint icon"></i>
+    <h2>Soil Moisture</h2>
+    <p id="soil">Loading...</p>
+    <canvas id="chartSoil" height="100"></canvas>
+  </div>
+
+  <div class="card" id="motionCard">
+    <i class="fas fa-eye icon"></i>
+    <h2>Motion (PIR)</h2>
+    <div class="gauge-container">
+      <svg class="gauge-svg">
+        <defs>
+          <linearGradient id="gradMotion" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#2ecc71;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#f1c40f;stop-opacity:1"/>
+          </linearGradient>
+        </defs>
+        <path d="M50,170 A70,70 0 0,1 150,170" stroke="url(#gradMotion)" stroke-width="20" fill="none"/>
+        <line id="motionNeedle" x1="100" y1="170" x2="100" y2="100" class="needle"/>
+      </svg>
+      <div id="footstepsContainer" style="position:absolute;top:30%;left:0;width:100%;height:50px;overflow:hidden;"></div>
+    </div>
+    <p id="motion">Loading...</p>
+  </div>
+
+  <div class="card" id="gasCard">
+    <i class="fas fa-burn icon"></i>
+    <h2>Gas / Smoke</h2>
+    <div class="gauge-container">
+      <svg class="gauge-svg">
+        <defs>
+          <linearGradient id="gradGas" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#2ecc71;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#e74c3c;stop-opacity:1"/>
+          </linearGradient>
+        </defs>
+        <path d="M50,170 A70,70 0 0,1 150,170" stroke="url(#gradGas)" stroke-width="20" fill="none"/>
+        <line id="gasNeedle" x1="100" y1="170" x2="100" y2="100" class="needle"/>
+      </svg>
+      <div id="smokeContainer" style="position:absolute;top:0;left:50%;width:50px;height:100px;overflow:hidden;"></div>
+    </div>
+    <p id="gas">Loading...</p>
+  </div>
+
+  <div class="card" id="metalCard">
+    <i class="fas fa-magnet icon"></i>
+    <h2>Metal Detector</h2>
+    <div class="gauge-container">
+      <svg class="gauge-svg">
+        <defs>
+          <linearGradient id="gradMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#2ecc71;stop-opacity:1"/>
+            <stop offset="100%" style="stop-color:#e74c3c;stop-opacity:1"/>
+          </linearGradient>
+        </defs>
+        <path d="M50,170 A70,70 0 0,1 150,170" stroke="url(#gradMetal)" stroke-width="20" fill="none"/>
+        <line id="metalNeedle" x1="100" y1="170" x2="100" y2="100" class="needle"/>
+      </svg>
+      <div id="sparkContainer" style="position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;"></div>
+    </div>
+    <p id="metal">Loading...</p>
+  </div>
+
+</div>
+
+<script>
+// ===== Firebase config (replace with your project keys) =====
+const firebaseConfig = {
+    apiKey: "AIzaSyAaomIEFOtoZrTZlSSx8OaS6Xtb18bI_qE",
+    authDomain: "https://console.firebase.google.com/project/multibo-4a966/authentication/users",
+    databaseURL: "https://multibo-4a966-default-rtdb.asia-southeast1.firebasedatabase.app/",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ==== Charts setup ====
+const chartDistance = new Chart(document.getElementById("chartDistance"), {
+    type:'line', data:{labels:[],datasets:[{label:'Distance cm',data:[],borderColor:'#00d9ff',fill:false}]}, options:{responsive:true,animation:{duration:300}}
+});
+const chartSoil = new Chart(document.getElementById("chartSoil"), {
+    type:'line', data:{labels:[],datasets:[{label:'Soil %',data:[],borderColor:'#2ecc71',fill:false}]}, options:{responsive:true,animation:{duration:300}}
+});
+
+function updateChart(chart,val){
+    const t = new Date().toLocaleTimeString();
+    chart.data.labels.push(t);
+    chart.data.datasets[0].data.push(val);
+    if(chart.data.labels.length>10){ chart.data.labels.shift(); chart.data.datasets[0].data.shift();}
+    chart.update();
+}
+
+function rotateNeedle(id,value,maxValue){
+    const needle=document.getElementById(id);
+    const angle = Math.min(180, value/maxValue*180);
+    needle.style.transform = `rotate(${angle}deg)`;
+}
+
+function setStatus(id,value,okMsg,warnMsg){
+    const el=document.getElementById(id);
+    el.innerHTML=value? `<span class='warn'>${warnMsg}</span>` : `<span class='ok'>${okMsg}</span>`;
+}
+
+// ==== Firebase listeners ====
+db.ref("distance").on("value",snap=>{
+    const v=snap.val();
+    document.getElementById("distance").textContent=v+" cm";
+    updateChart(chartDistance,v);
+});
+db.ref("soil").on("value",snap=>{
+    const v=snap.val();
+    const p=Math.max(0,Math.min(100,(1023-v)/10.23));
+    document.getElementById("soil").textContent=p.toFixed(1)+"%";
+    updateChart(chartSoil,p);
+});
+db.ref("motionCount").on("value",snap=>{
+    const v=snap.val();
+    document.getElementById("motion").textContent=v+" detected";
+    rotateNeedle("motionNeedle",v,10);
+});
+db.ref("gas").on("value",snap=>{
+    const v=snap.val();
+    setStatus("gas",v,"Clear ✅","Gas Detected ⚠️");
+    rotateNeedle("gasNeedle",v,1);
+});
+db.ref("metal").on("value",snap=>{
+    const v=snap.val();
+    setStatus("metal",v,"No Metal ✅","Metal Detected ⚠️");
+    rotateNeedle("metalNeedle",v,1);
+});
+
+// ==== Animated Alerts ====
+function createFootstep(container){
+    const foot = document.createElement("i");
+    foot.className = "fas fa-shoe-prints";
+    foot.style.position="absolute";
+    foot.style.fontSize="20px";
+    foot.style.left="-20px";
+    foot.style.top=Math.random()*30+"px";
+    foot.style.color="#f1c40f";
+    container.appendChild(foot);
+    let pos = -20;
+    const id = setInterval(()=>{
+        pos += 2;
+        foot.style.left = pos + "px";
+        if(pos>container.offsetWidth){ container.removeChild(foot); clearInterval(id);}
+    },30);
+}
+
+function createSmoke(container){
+    const smoke = document.createElement("i");
+    smoke.className="fas fa-smog";
+    smoke.style.position="absolute";
+    smoke.style.fontSize="20px";
+    smoke.style.left="0px";
+    smoke.style.top="100px";
+    smoke.style.opacity=0.7;
+    smoke.style.color="#fff";
+    container.appendChild(smoke);
+    let top = 100;
+    const id = setInterval(()=>{
+        top -= 1.5;
+        smoke.style.top = top + "px";
+        smoke.style.opacity = top/100;
+        if(top<0){ container.removeChild(smoke); clearInterval(id);}
+    },30);
+}
+
+function createSpark(container){
+    const spark = document.createElement("i");
+    spark.className="fas fa-bolt";
+    spark.style.position="absolute";
+    spark.style.left=Math.random()*container.offsetWidth+"px";
+    spark.style.top=Math.random()*container.offsetHeight+"px";
+    spark.style.color="#f39c12";
+    container.appendChild(spark);
+    setTimeout(()=>{ container.removeChild(spark); },500);
+}
+
+// Trigger animations based on sensor value
+db.ref("motionCount").on("value", snap=>{
+    const v = snap.val();
+    if(v>0){ createFootstep(document.getElementById("footstepsContainer")); }
+});
+db.ref("gas").on("value", snap=>{
+    const v = snap.val();
+    if(v){ createSmoke(document.getElementById("smokeContainer")); }
+});
+db.ref("metal").on("value", snap=>{
+    const v = snap.val();
+    if(v){ createSpark(document.getElementById("sparkContainer")); }
+});
+
+// ==== Particles.js ====
+particlesJS("particles-js",{
+    "particles":{"number":{"value":100},"size":{"value":3},"move":{"speed":2},"line_linked":{"enable":true,"distance":150,"color":"#fff","opacity":0.2,"width":1}},
+    "interactivity":{"events":{"onhover":{"enable":true,"mode":"repulse"}}}
+});
+</script>
+
+</body>
+</html>
